@@ -25,7 +25,7 @@ const users = [
     email: process.env.EMAIL_USER, // Reemplazar en .env con tu correo real
     password: 'user123', 
     role: 'estudiante',
-    books: ['Don Quijote', 'Cien años de soledad']
+    books: ['Don Quijote', 'Cien años de soledad', 'Rayuela', 'Crónica de una muerte anunciada']
   }
 ];
 
@@ -132,9 +132,14 @@ app.get('/dashboard-admin', authenticateToken, (req, res) => {
   res.json({
     message: 'Bienvenido al Dashboard de Administración',
     inventario: [
-      { titulo: 'Don Quijote', stock: 5 },
-      { titulo: 'Cien años de soledad', stock: 3 },
-      { titulo: 'El Principito', stock: 10 }
+      { titulo: 'Don Quijote', stock: 5, autor: 'Miguel de Cervantes' },
+      { titulo: 'Cien años de soledad', stock: 3, autor: 'Gabriel García Márquez' },
+      { titulo: 'El Principito', stock: 10, autor: 'Antoine de Saint-Exupéry' },
+      { titulo: 'Rayuela', stock: 4, autor: 'Julio Cortázar' },
+      { titulo: 'Crónica de una muerte anunciada', stock: 7, autor: 'Gabriel García Márquez' },
+      { titulo: 'Pedro Páramo', stock: 2, autor: 'Juan Rulfo' },
+      { titulo: 'Ficciones', stock: 6, autor: 'Jorge Luis Borges' },
+      { titulo: 'La casa de los espíritus', stock: 8, autor: 'Isabel Allende' }
     ]
   });
 });

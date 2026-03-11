@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biblioteca Segura - 2FA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md fade-in">
+        <h1 class="text-3xl font-bold text-center text-indigo-600 mb-8">Biblioteca Segura</h1>
+        
+        <!-- Paso 1: Login -->
+        <div id="step1">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">Iniciar Sesión</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-600">Correo Electrónico</label>
+                    <input type="email" id="email" value="sam33mol4@gmail.com" class="w-full px-4 py-2 mt-1 border rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-600">Contraseña</label>
+                    <input type="password" id="password" value="admin123" class="w-full px-4 py-2 mt-1 border rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none">
+                </div>
+                <button onclick="loginPaso1()" class="w-full bg-indigo-600 text-white py-2 rounded-lg font-semibold hover:bg-indigo-700 transition">Enviar Código 2FA</button>
+            </div>
+        </div>
+
+        <!-- Paso 2: Código 2FA -->
+        <div id="step2" class="hidden">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">Verificación 2FA</h2>
+            <p class="text-sm text-gray-500 mb-4">Ingresa el código de 4 dígitos enviado a tu correo.</p>
+            <div class="space-y-4">
+                <input type="text" id="code" placeholder="0000" maxlength="4" class="w-full px-4 py-2 text-center text-2xl tracking-widest border rounded-lg focus:ring-2 focus:ring-indigo-400 outline-none">
+                <button onclick="loginPaso2()" class="w-full bg-green-600 text-white py-2 rounded-lg font-semibold hover:bg-green-700 transition">Verificar y Entrar</button>
+                <button onclick="reset()" class="w-full text-sm text-gray-500 hover:underline">Volver al inicio</button>
+            </div>
+        </div>
+
+        <!-- Dashboard / Espacio Personal -->
+        <div id="dashboard" class="hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="userRole" class="text-xl font-semibold text-gray-700 text-capitalize">Panel</h2>
+                <button onclick="logout()" class="text-red-500 text-sm font-medium">Cerrar Sesión</button>
+            </div>
+            
+            <div id="content" class="bg-indigo-50 p-4 rounded-lg mb-4 text-sm text-gray-700">
+                <!-- El contenido se cargará aquí -->
+            </div>
+
+            <div class="space-y-2">
+                <button onclick="fetchData()" class="w-full bg-indigo-100 text-indigo-700 py-2 rounded-lg font-medium hover:bg-indigo-200 transition">Actualizar Datos</button>
+                <p id="tokenTimer" class="text-center text-xs text-orange-600 font-mono mt-4"></p>
+            </div>
+        </div>
+
+        <div id="message" class="mt-4 p-3 rounded-lg text-sm hidden text-center"></div>
+    </div>
+
+    <script>
+        let accessToken = null;
+        let refreshToken = null;
+        let timerInterval = null;
+
+        function showMessage(text, type = 'info') {
+            const msg = document.getElementById('message');
+            msg.innerText = text;
+            msg.className = `mt-4 p-3 rounded-lg text-sm text-center ${type === 'error' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            msg.classList.remove('hidden');
+        }
+
+        async function loginPaso1() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const res = await fetch('/login-paso1', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json();
+                
+                if (res.ok) {
+                    document.getElementById('step1').classList.add('hidden');
+                    document.getElementById('step2').classList.remove('hidden');
+                    showMessage(data.message);
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (err) {
+                showMessage('Error al conectar con el servidor', 'error');
+            }
+        }
+
+        async function loginPaso2() {
+            const email = document.getElementById('email').value;
+            const code = document.getElementById('code').value;
+
+            try {
+                const res = await fetch('/login-paso2', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, code })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    accessToken = data.accessToken;
+                    refreshToken = data.refreshToken;
+                    startTokenTimer();
+                    document.getElementById('step2').classList.add('hidden');
+                    document.getElementById('dashboard').classList.remove('hidden');
+                    fetchData();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (err) {
+                showMessage('Error al verificar código', 'error');
+            }
+        }
+
+        async function fetchData() {
+            const decoded = JSON.parse(atob(accessToken.split('.')[1]));
+            const endpoint = decoded.role === 'admin' ? '/dashboard-admin' : '/mi-espacio';
+            document.getElementById('userRole').innerText = `Rol: ${decoded.role}`;
+
+            try {
+                const res = await fetch(endpoint, {
+                    headers: { 'Authorization': `Bearer ${accessToken}` }
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    let html = `<p class="font-bold mb-2">${data.message}</p>`;
+                    if (data.librosPrestados) {
+                        html += `<ul class="list-disc ml-4">${data.librosPrestados.map(b => `<li>${b}</li>`).join('')}</ul>`;
+                    } else if (data.inventario) {
+                        html += `<ul class="list-disc ml-4">${data.inventario.map(i => `<li>${i.titulo} (Stock: ${i.stock})</li>`).join('')}</ul>`;
+                    }
+                    document.getElementById('content').innerHTML = html;
+                    showMessage('Datos actualizados');
+                } else if (res.status === 403) {
+                    // Intentar Refresh Token
+                    await refreshMyToken();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (err) {
+                showMessage('Error al obtener datos', 'error');
+            }
+        }
+
+        async function refreshMyToken() {
+            try {
+                const res = await fetch('/refresh-token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refreshToken })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    accessToken = data.accessToken;
+                    startTokenTimer();
+                    showMessage('Token renovado automáticamente');
+                    fetchData();
+                } else {
+                    logout();
+                    showMessage('Sesión expirada. Por favor, inicia sesión de nuevo.', 'error');
+                }
+            } catch (err) {
+                showMessage('Error al renovar token', 'error');
+            }
+        }
+
+        function startTokenTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            let timeLeft = 15;
+            const timerEl = document.getElementById('tokenTimer');
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.innerText = `Token expira en: ${timeLeft}s`;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    timerEl.innerText = `¡Token Expirado! Intentando renovar...`;
+                }
+            }, 1000);
+        }
+
+        function logout() {
+            accessToken = null;
+            refreshToken = null;
+            if (timerInterval) clearInterval(timerInterval);
+            document.getElementById('dashboard').classList.add('hidden');
+            document.getElementById('step1').classList.remove('hidden');
+            document.getElementById('message').classList.add('hidden');
+            document.getElementById('code').value = '';
+        }
+
+        function reset() {
+            document.getElementById('step2').classList.add('hidden');
+            document.getElementById('step1').classList.remove('hidden');
+            document.getElementById('message').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
